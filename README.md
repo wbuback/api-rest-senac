@@ -1,14 +1,20 @@
 # API REST — Usuários e Tarefas
 
-Projeto didático de uma API REST simples em Node.js + Express, com CRUD de **usuários** e **tarefas** usando SQLite.
+API didática em Node.js + Express + SQLite com CRUD completo de usuários, login via JWT e CRUD completo de tarefas.
 
-Material de apoio à disciplina — SENAC / UC3.
+O projeto é uma implementação para a disciplina UC3 do SENAC, mostrando autenticação, proteção de rotas, criptografia de senhas e persistência em banco de dados local.
 
 ---
 
 ## Objetivo
 
-Servir como **referência de implementação** para a atividade de API REST. O código mostra como montar rotas, usar banco SQLite e armazenar senhas com `bcrypt`.
+Demonstrar um backend REST com:
+- cadastro e login de usuários
+- autenticação JWT
+- CRUD completo de usuários
+- CRUD completo de tarefas
+- listagem de tarefas por usuário
+- proteção das rotas sensíveis via middleware
 
 ---
 
@@ -17,9 +23,13 @@ Servir como **referência de implementação** para a atividade de API REST. O c
 - Node.js 18+
 - Express 4
 - SQLite (`sqlite`, `sqlite3`)
+- JWT (`jsonwebtoken`)
 - bcrypt
-- Nodemon (apenas em desenvolvimento)
-- ES Modules (`import` / `export`)
+- helmet
+- cors
+- dotenv
+- nodemon (desenvolvimento)
+- ES Modules (`type": "module"`)
 
 ---
 
@@ -28,7 +38,8 @@ Servir como **referência de implementação** para a atividade de API REST. O c
 ```
 projeto-senac-back/
 ├── package.json
-├── index.js                 # ponto de entrada do servidor
+├── package-lock.json
+├── index.js
 ├── README.md
 └── src/
     ├── controllers/
@@ -36,7 +47,9 @@ projeto-senac-back/
     │   └── tarefasController.js
     ├── data/
     │   ├── db.js
-    │   └── database.db       # arquivo SQLite gerado em tempo de execução
+    │   └── database.db
+    ├── middlewares/
+    │   └── autenticacao.js
     └── routes/
         ├── usuariosRoutes.js
         └── tarefasRoutes.js
@@ -46,29 +59,53 @@ projeto-senac-back/
 
 | Camada | Responsabilidade |
 |---|---|
-| `index.js` | Sobe o Express, registra middlewares e monta as rotas. |
-| `routes/` | Mapeia verbo HTTP + caminho para a função do controller. |
-| `controllers/` | Implementa a lógica de CRUD, validações e respostas HTTP. |
-| `data/db.js` | Gerencia a conexão SQLite e cria tabelas se necessário. |
+| `index.js` | Sobe o Express, registra middlewares globais e monta as rotas. |
+| `routes/` | Mapeia URLs para controllers e aplica autenticação quando necessário. |
+| `middlewares/` | Validação de JWT e regras de segurança antes do controller. |
+| `controllers/` | Implementa lógica de CRUD, login e respostas HTTP. |
+| `data/db.js` | Abre conexão SQLite e cria o schema se necessário. |
 
 ---
 
 ## Como rodar
 
-Pré-requisito: Node.js 18 ou superior instalado (`node -v`).
+Pré-requisitos: Node.js 18+.
 
 ```bash
-# instalar dependências
 npm install
+```
 
-# rodar em modo desenvolvimento (recarregamento automático)
+Crie um arquivo `.env` na raiz com as variáveis abaixo:
+
+```env
+PORT=3000
+JWT_SECRET=umaSenhaSecreta
+JWT_EXPIRES_IN=1d
+```
+
+Depois execute:
+
+```bash
 npm run dev
+```
 
-# ou rodar normalmente
+Ou em produção:
+
+```bash
 npm start
 ```
 
-O servidor sobe em `http://localhost:3000`.
+O servidor estará disponível em `http://localhost:3000`.
+
+---
+
+## Variáveis de ambiente
+
+| Variável | Descrição |
+|---|---|
+| `PORT` | Porta do servidor HTTP. Padrão `3000`. |
+| `JWT_SECRET` | Segredo usado para assinar e verificar tokens JWT. |
+| `JWT_EXPIRES_IN` | Tempo de expiração do token JWT (ex.: `1d`, `12h`). |
 
 ---
 
@@ -76,45 +113,45 @@ O servidor sobe em `http://localhost:3000`.
 
 Base URL: `http://localhost:3000`
 
-### Raiz — `/`
+### Auth / Usuários
 
-- GET `/` — retorno JSON de health check com recursos disponíveis.
+| Método | URL | Protegido | Descrição |
+|---|---|---|---|
+| POST | `/usuarios` | não | Cadastra novo usuário |
+| POST | `/usuarios/login` | não | Autentica usuário e devolve JWT |
+| GET | `/usuarios/perfil` | sim | Retorna os dados do usuário logado |
+| GET | `/usuarios` | sim | Lista todos os usuários |
+| GET | `/usuarios/:id` | sim | Busca usuário por id |
+| PUT | `/usuarios/:id` | sim | Atualiza dados do próprio usuário |
+| DELETE | `/usuarios/:id` | sim | Remove o próprio usuário |
 
-### Usuários — `/usuarios`
+> `Authorization` deve ser enviado como `Bearer <token>` nas rotas protegidas.
 
-| Verbo | Caminho | Descrição |
-|---|---|---|
-| GET | `/usuarios` | Lista todos os usuários |
-| GET | `/usuarios/:id` | Busca usuário por id |
-| POST | `/usuarios` | Cria novo usuário |
-| PUT | `/usuarios/:id` | Atualiza usuário |
-| DELETE | `/usuarios/:id` | Remove usuário |
-
-**Modelo de usuário retornado**
+**Cadastro de usuário**
 
 ```json
 {
-  "id": 1,
   "nome": "Maria",
   "email": "maria@example.com",
-  "telefone": "27999999999"
+  "telefone": "27999999999",
+  "senha": "123456"
 }
 ```
 
-**Campos obrigatórios no POST:** `nome`, `email`, `telefone`, `senha`.
+A senha é armazenada como hash com `bcrypt` e não é retornada nas respostas.
 
-O endpoint de criação criptografa a senha com `bcrypt` e não retorna o campo `senha` na resposta.
+### Tarefas
 
-### Tarefas — `/tarefas`
+Todas as rotas de tarefa são protegidas e usam o `usuarioId` do token.
 
-| Verbo | Caminho | Descrição |
+| Método | URL | Descrição |
 |---|---|---|
-| GET | `/tarefas` | Lista todas as tarefas |
-| GET | `/tarefas/usuario/:usuarioId` | Lista tarefas de um usuário |
-| GET | `/tarefas/:id` | Busca tarefa por id |
-| POST | `/tarefas` | Cria nova tarefa |
-| PUT | `/tarefas/:id` | Atualiza tarefa |
-| DELETE | `/tarefas/:id` | Remove tarefa |
+| GET | `/tarefas` | Lista as tarefas do usuário logado |
+| GET | `/tarefas/:id` | Busca tarefa por id (do usuário logado) |
+| GET | `/tarefas/usuario/:usuarioId` | Lista tarefas de um usuário específico (somente o próprio usuário) |
+| POST | `/tarefas` | Cria nova tarefa para o usuário logado |
+| PUT | `/tarefas/:id` | Atualiza tarefa do usuário logado |
+| DELETE | `/tarefas/:id` | Remove tarefa do usuário logado |
 
 **Modelo de tarefa**
 
@@ -127,117 +164,74 @@ O endpoint de criação criptografa a senha com `bcrypt` e não retorna o campo 
 }
 ```
 
-**Campos obrigatórios no POST:** `titulo`, `usuarioId`.
+**Corpo válido para criação**
 
-O `usuarioId` deve existir na tabela de usuários; caso contrário, o servidor retorna erro 400.
-
----
-
-## Exemplos de requisição (curl)
-
-### Listar usuários
-
-```bash
-curl http://localhost:3000/usuarios
+```json
+{ "titulo": "Estudar Node" }
 ```
 
-### Criar usuário
+### Fluxo de autenticação
+
+1. Cadastrar usuário:
 
 ```bash
 curl -X POST http://localhost:3000/usuarios \
   -H "Content-Type: application/json" \
-  -d '{
-    "nome": "Maria",
-    "email": "maria@example.com",
-    "telefone": "27988887777",
-    "senha": "123456"
-  }'
+  -d '{"nome":"Maria","email":"maria@example.com","telefone":"27988887777","senha":"123456"}'
 ```
 
-### Atualizar usuário
+2. Fazer login:
 
 ```bash
-curl -X PUT http://localhost:3000/usuarios/1 \
+curl -X POST http://localhost:3000/usuarios/login \
   -H "Content-Type: application/json" \
-  -d '{ "telefone": "27911112222" }'
+  -d '{"email":"maria@example.com","senha":"123456"}'
 ```
 
-### Remover usuário
+3. Usar o token nas rotas protegidas:
 
 ```bash
-curl -X DELETE http://localhost:3000/usuarios/1
+curl http://localhost:3000/usuarios/perfil \
+  -H "Authorization: Bearer <token>"
 ```
 
-### Criar tarefa vinculada a um usuário
+4. Criar tarefa:
 
 ```bash
 curl -X POST http://localhost:3000/tarefas \
   -H "Content-Type: application/json" \
-  -d '{ "titulo": "Estudar Node", "usuarioId": 1 }'
-```
-
-### Listar tarefas de um usuário
-
-```bash
-curl http://localhost:3000/tarefas/usuario/1
-```
-
-### Buscar tarefa por id
-
-```bash
-curl http://localhost:3000/tarefas/1
-```
-
-### Atualizar tarefa
-
-```bash
-curl -X PUT http://localhost:3000/tarefas/1 \
-  -H "Content-Type: application/json" \
-  -d '{ "concluida": true }'
-```
-
-### Remover tarefa
-
-```bash
-curl -X DELETE http://localhost:3000/tarefas/1
+  -H "Authorization: Bearer <token>" \
+  -d '{"titulo":"Estudar Node"}'
 ```
 
 ---
 
 ## Códigos de status usados
 
-| Código | Quando |
+| Código | Significado |
 |---|---|
-| 200 | Requisições bem-sucedidas em GET, PUT e DELETE |
-| 201 | Recurso criado com sucesso (POST) |
-| 400 | Body inválido / campos obrigatórios ausentes / referência inexistente |
-| 404 | Recurso não encontrado por id |
+| 200 | Sucesso em GET, PUT, DELETE |
+| 201 | Recurso criado com sucesso |
+| 400 | Requisição inválida / campos faltando |
+| 401 | Não autenticado / token inválido |
+| 403 | Sem permissão para acessar o recurso |
+| 404 | Recurso não encontrado |
 | 409 | E-mail já cadastrado |
 
 ---
 
-## Conceitos de JavaScript e Node.js exercitados
+## Limitações
 
-- **Express:** rotas, middlewares e JSON body parser
-- **SQLite:** persistência leve com `sqlite` e `sqlite3`
-- **bcrypt:** hash de senhas antes de salvar no banco
-- **Módulos ES:** `import` / `export`
-- **CORS:** origem permitida em `index.js`
-
----
-
-## Limitações conhecidas
-
-- SQLite local com dados persistidos em `src/data/database.db`.
-- Senha armazenada como hash, mas sem autenticação completa.
-- Não há validação avançada de formato de email ou telefone.
-- Sem tratamento global de erros centralizado.
+- Não há validação avançada de formato de email e telefone.
+- Não há refresh token ou blacklist de JWT.
+- Sem rate limiting.
+- Sem testes automatizados.
+- Sem frontend integrado.
 
 ---
 
-## Próximos passos sugeridos
+## Observações
 
-- Implementar listagem de tarefas por usuário
-- Criar endpoints de `GET /tarefas/:id`, `PUT /tarefas/:id`, `DELETE /tarefas/:id`
-- Adicionar autenticação e autorização
-- Validar formatos de email e telefone
+- As senhas são protegidas com `bcrypt`.
+- O token JWT deve ser enviado no header `Authorization`.
+- O banco SQLite é criado em `src/data/database.db`.
